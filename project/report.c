@@ -74,14 +74,14 @@ int scenario_load(FILE* input, scenario_t* scenario_in, time_t *start_time){
         }
 
         //Return tick if scenario entries do not increase.
-        if (scenario_in->size > 0 && tick <= scenario_in->tick[scenario_in->size - 1]) {
+        if (scenario_in->size > 0 && tick <= scenario_in->readings[scenario_in->size - 1].timestamp) {
             return tick;
         }
 
-        //Assign values to scenario arrays.
-        scenario_in->tick[scenario_in->size] = tick;
-        scenario_in->temp[scenario_in->size] = temp;
-        scenario_in->rh[scenario_in->size] = rh;
+        //Assign values to scenario readings.
+        scenario_in->readings[scenario_in->size].timestamp = tick;
+        scenario_in->readings[scenario_in->size].temp = temp;
+        scenario_in->readings[scenario_in->size].rh = rh;
         scenario_in->switches[scenario_in->size] = switches;
         scenario_in->size++;
     }

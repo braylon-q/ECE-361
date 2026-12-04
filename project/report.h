@@ -2,12 +2,11 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <time.h>
+#include "sensor.h"
 #define MAX_LINES 1000
 
 typedef struct scenario {
-    uint32_t tick[MAX_LINES]; //tick number in the scenario
-    float temp[MAX_LINES]; //temperature in celsius
-    float rh[MAX_LINES]; //relative humidity in percent
+    reading_t readings[MAX_LINES]; //array of readings in the scenario (time, temp, rh))
     uint32_t switches[MAX_LINES]; //switch states in the scenario
     int size; //number of entries in the scenario
 } scenario_t;

@@ -8,6 +8,9 @@
 #include "store.h"
 #include "iom361_r4.h"
 
+static event_t register_event(uint32_t switches, uint32_t prev_switches);
+//Code to change register values into switch events for fsm.c
+
 int main(int argc, char* argv[]) {
     int rc = 0;
     uint32_t *base = iom361_initialize(1, 4, &rc);

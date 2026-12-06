@@ -1,0 +1,27 @@
+start 1791273600 # 2026-10-06 08:00:00 UTC
+# Exercise BUTTON press/release changes in GREEN and in each crossing state.
+# Switch changes outside GREEN are unexpected inputs; the replay should remain safe.
+# tick temp  rh  switches
+0     12.0  70  0x0
+30    12.0  70  0x1 # GREEN: start a crossing
+31    12.0  70  0x0
+32    12.0  70  0x1 # YELLOW: unexpected press
+33    12.0  70  0x0
+34    12.0  70  0x1 # RED: unexpected press
+35    12.0  70  0x0
+37    12.0  70  0x1 # WALK: unexpected press
+38    12.0  70  0x0
+47    12.0  70  0x1 # FLASH_DONT_WALK: unexpected press
+48    12.0  70  0x0
+88    12.0  70  0x1 # GREEN again, after its minimum duration
+89    12.0  70  0x0
+90    12.0  70  0x1 # YELLOW on the second crossing
+91    12.0  70  0x0
+92    12.0  70  0x1 # RED on the second crossing
+93    12.0  70  0x0
+95    12.0  70  0x1 # WALK on the second crossing
+96    12.0  70  0x0
+105   12.0  70  0x1 # FLASH_DONT_WALK on the second crossing
+106   12.0  70  0x0
+120   12.0  70  0x1 # GREEN again
+121   12.0  70  0x0

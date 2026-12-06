@@ -8,3 +8,5 @@ typedef struct {state_t next;} transition_t; //keep as structure in case extra a
 extern const transition_t crossing_table[N_STATES][N_EVENTS];
 
 state_t fsm_next(state_t curr, event_t event);
+
+event_t register_event(time_t first, time_t second, uint32_t pressed, state_t curr_state, uint32_t timeout);

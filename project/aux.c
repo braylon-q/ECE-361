@@ -8,7 +8,7 @@ struct node {
 };
 
 struct ht {
-    size_t nbuckets = 3; //per spec
+    size_t nbuckets; 
     struct node **buckets;
 }; //ht_t
 
@@ -20,6 +20,7 @@ ht_t *createTable(void) {
     ht_t *t = malloc(sizeof *t);
     if (t == NULL) return NULL;
 
+    t->nbuckets = 3; //per spec
     t->buckets = calloc(t->nbuckets, sizeof *t->buckets);
     if (t->buckets == NULL) {
         free(t);
@@ -104,8 +105,8 @@ int aux_size(ht_t *t)
     if (t == NULL || t->buckets == NULL)
         return 0;
 
-    int size = 0;
-    for (int i = 0; i < t->nbuckets; i++) {
+    size_t size = 0;
+    for (size_t i = 0; i < t->nbuckets; i++) {
         for (struct node *current = t->buckets[i]; current != NULL; current = current->next)
             size++;
     }
@@ -123,7 +124,7 @@ void aux_destroyHt(ht_t *t)
    if (t == NULL) return; //return for bad input
 
    if (t->buckets != NULL) {
-        for (int i = 0; i < t->nbuckets; i++) {
+        for (size_t i = 0; i < t->nbuckets; i++) {
             struct node *head = t->buckets[i]; //create temp head container at bucket i
             while (head != NULL) {
                 t->buckets[i] = head->next; //move head to next in linked list

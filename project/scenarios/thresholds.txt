@@ -1,0 +1,10 @@
+start 1791273600 # 2026-10-06 08:00:00 UTC
+# The only specified environmental threshold is 3.0 C: at or below it is icy.
+# Humidity has no decision threshold in the rules; 0 and 100 show its input range.
+# tick temp  rh   switches
+0     3.1   0    0x0 # above the temperature threshold
+1     3.0   100  0x0 # exactly at the threshold: icy
+2     2.9   50   0x0 # below the threshold: icy
+30    3.0   50   0x1 # request at the exact threshold
+31    3.0   50   0x0
+70    3.1   50   0x0 # above threshold again

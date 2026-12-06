@@ -1,0 +1,11 @@
+start 1791273600 # 2026-10-06 08:00:00 UTC
+# Two complete crossings: every state is entered at least twice.
+# With one reading per tick, the run spans ticks 0 through 116 inclusive.
+# tick temp  rh  switches
+0     12.0  70  0x0
+30    12.0  70  0x1 # first crossing request
+31    12.0  70  0x0
+58    12.0  70  0x0 # first full cycle ends; GREEN resumes
+88    12.0  70  0x1 # second request after 30 ticks of GREEN
+89    12.0  70  0x0
+116   12.0  70  0x0 # second full cycle ends

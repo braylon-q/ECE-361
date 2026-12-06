@@ -1,0 +1,9 @@
+start 1791273600 # 2026-10-06 08:00:00 UTC
+# At least 41 tick readings in a full per-tick replay (ticks 0 through 40).
+# Use --report with windows covering both endpoints, no matches, and t0 > t1.
+# tick temp  rh  switches
+0     12.0  70  0x0
+5     12.0  70  0x1 # BUTTON pressed
+6     12.0  70  0x0 # BUTTON released
+30    3.0   50  0x0
+40    3.0   50  0x0

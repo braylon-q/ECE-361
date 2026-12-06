@@ -8,8 +8,18 @@
 #include "store.h"
 #include "iom361_r4.h"
 
-static event_t register_event(uint32_t switches, uint32_t prev_switches);
-//Code to change register values into switch events for fsm.c
+static uint32_t timing_handler();
+
+static uint32_t panel_pressed(uint32_t now, uint32_t before);
+/*
+Switches that went from off to on, one bit per switch.
+*/
+
+int panel_toggle(uint32_t *base, int n);
+/*
+Toggles LED n. Every other LED is preserved.
+Returns 0 if successful. -1 if n is out of range.
+*/ 
 
 int main(int argc, char* argv[]) {
     int rc = 0;
@@ -76,7 +86,7 @@ int main(int argc, char* argv[]) {
     uint32_t leds = 0;
 
     for (int i = 0; i < scene.size; i++) {
-        _iom361_set_sensor1(scene.temp[i], scene.rh[i]);
+        _iom361_set_sensor1(scene.readings[i].temp, scene.readings[i].rh);
         _iom361_set_switches(scene.switches[i]);
 
         float temp = 0.0f;
@@ -107,7 +117,7 @@ int main(int argc, char* argv[]) {
             return rc;
         }
 
-        time_t tick_time = start + (time_t) scene.tick[i];
+        time_t tick_time = start + (time_t) scene.readings[i].timestamp;
         struct tm *tm_info = gmtime(&tick_time);
         char timestamp[32];
         strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S", tm_info); //Organize timestamp for printing
@@ -127,3 +137,28 @@ int main(int argc, char* argv[]) {
 
     return 0;
 }
+
+
+
+static uint32_t panel_pressed(uint32_t now,uint32_t before){
+    /*
+    Switches that went from off to on, one bit per switch.
+    returns uint32_t. Single line statement.
+    */
+    return now & ~before;
+}
+
+int panel_toggle(uint32_t *base, int n){
+    /*
+    Toggles LED n using RMW. Every other LED is preserved.
+    Returns 0 if successful. -1 if n is out of range.
+    */ 
+    if (n < 0 || n >= 32) {
+        return -1; //Check invalid values.
+    }
+
+    *base ^= 1U << n;
+
+    return 0;
+}
+

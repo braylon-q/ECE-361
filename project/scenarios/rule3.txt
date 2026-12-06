@@ -1,0 +1,10 @@
+start 1791273600 # 2026-10-06 08:00:00 UTC
+# Rule 3: icy conditions apply as WALK begins, then clear during WALK.
+# The extension is expected to remain in effect for this crossing.
+# tick temp  rh  switches
+0     12.0  70  0x0
+30    12.0  70  0x1 # request
+31    12.0  70  0x0
+36    3.0   70  0x0 # icy at the expected start of WALK
+45    3.1   70  0x0 # situation clears during the extended WALK
+75    12.0  70  0x0 # allow the extended cycle to finish

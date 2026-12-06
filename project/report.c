@@ -1,95 +1,150 @@
 #include "report.h"
 #include <time.h>
 #include <stdio.h>
-#include <string.h>
+#include <stdlib.h>
+#include "fsm.h"
+#include "store.h"
 
-int scenario_load(FILE* input, scenario_t* scenario_in, time_t *start_time){
+/* Holds the selected records and bounds while the store walk collects matches. */
+typedef struct {
+    record_t **records;
+    size_t count;
+    size_t capacity;
+    time_t t0;
+    time_t t1;
+    int failed;
+} report_context_t;
+
+/*
+ * Parameters: a record from the store walk and report_context_t via user_data.
+ * Returns: nothing.
+ * Behavior: keeps records whose timestamps fall within the inclusive window.
+ * Marks the context failed if the preallocated result array is unexpectedly full.
+ */
+static void collect_window_record(record_t *record, void *user_data)
+{
+    report_context_t *context = user_data;
+
+    if (record == NULL || record->reading.timestamp < context->t0 ||
+        record->reading.timestamp > context->t1) {
+        return;
+    }
+
+    if (context->count >= context->capacity) {
+        context->failed = 1;
+        return;
+    }
+
+    context->records[context->count++] = record;
+}
+
+/*
+ * Parameters: two record pointers supplied by qsort.
+ * Returns: negative, zero, or positive according to timestamp order.
+ * Behavior: sorts chronologically, using state as a deterministic tie-breaker.
+ */
+static int compare_timestamp(const void *left, const void *right)
+{
+    const record_t *a = *(record_t * const *)left;
+    const record_t *b = *(record_t * const *)right;
+
+    if (a->reading.timestamp < b->reading.timestamp) return -1;
+    if (a->reading.timestamp > b->reading.timestamp) return 1;
+    if (a->state < b->state) return -1;
+    if (a->state > b->state) return 1;
+    return 0;
+}
+
+/*
+ * Parameters: the integer state stored in a record.
+ * Returns: the printable state name, or NULL for an unknown state.
+ * Behavior: maps FSM state values to their report labels.
+ */
+static const char *state_name(int state)
+{
+    switch (state) {
+        case GREEN: return "GREEN";
+        case YELLOW: return "YELLOW";
+        case RED: return "RED";
+        case WALK: return "WALK";
+        case FLASH_DONT_WALK: return "FLASH_DONT_WALK";
+        default: return NULL;
+    }
+}
+
+int report_window(time_t t0, time_t t1, store_t *store, FILE *output)
+{
     /*
-    Load a scenario file in the form of:
+     * Parameters: inclusive timestamp bounds, store to read, and output stream.
+     * Returns: 0 when records are printed, or -1 on failure/no matching records.
+     * Behavior: walks the store through its public API, prints matching readings
+     * in timestamp order, and reports when the window contains no readings.
+     * 
+     * 
+    Print all records in the store that fall within timestamps t0-t1 inclusive
+    to given output file with this format:
+    <timestamp> <state> <temp> <rh> 
 
-        start <timestamp>
-        # tick temp rh switches
-        0 12.0 70 0x0
-        ...
+    If no readings are within the time window, report a message saying so.
 
-    along with a "start time_t," for an initial timestamp.
-    Up to MAX_LINES scenario entries are allowed, written into
-    passed scenario_t pointer.
-
-    Ignore comments (#) and empty lines.
-    Return 0 on success or the tick of the first failed line.
+    Read records using store.h functions only.
     */
-    if (input == NULL || scenario_in == NULL || start_time == NULL) {
-        return 1; //invalid function inputs return 1
+    if (output == NULL) {
+        return -1;
     }
 
-
-    uint32_t tick;
-    float temp;
-    float rh;
-    uint32_t switches;
-    char line[256];
-    int seen_start = 0;
-
-    scenario_in->size = 0;
-
-    while (fgets(line, sizeof(line), input) != NULL) {
-        char* cursor = line;
-        //Skip invalid characters by moving forward along string
-        while (*cursor == ' ' || *cursor == '\t' || *cursor == '\r' || *cursor == '\n') {
-            cursor++;
-        }
-
-        //Change lines on NULL chars and comments
-        if (*cursor == '\0' || *cursor == '#') {
-            continue;
-        }
-
-        if (!seen_start) {
-            /*
-            Search for the "start <time_t>" line, ensure the correct keyword, and then
-            store the timestamp in start_time. 
-            */
-            char keyword[32];
-            long long read_start = 0;
-            if (sscanf(cursor, "%31s %lld", keyword, &read_start) != 2) {
-                return 1;
-            }
-            if (strcmp(keyword, "start") != 0) {
-                return 1;
-            }
-            *start_time = (time_t) read_start;
-            seen_start = 1;
-            continue;
-        }
-
-        //Invalid line. Return tick per spec.
-        if (sscanf(cursor, "%u %f %f %x", &tick, &temp, &rh, &switches) != 4) {
-            return tick;
-        }
-
-        //Return tick if too many lines.
-        if (scenario_in->size >= MAX_LINES) {
-            return tick; // too many lines
-        }
-
-        //Return tick if scenario entries do not increase.
-        if (scenario_in->size > 0 && tick <= scenario_in->readings[scenario_in->size - 1].timestamp) {
-            return tick;
-        }
-
-        //Assign values to scenario readings.
-        scenario_in->readings[scenario_in->size].timestamp = tick;
-        scenario_in->readings[scenario_in->size].temp = temp;
-        scenario_in->readings[scenario_in->size].rh = rh;
-        scenario_in->switches[scenario_in->size] = switches;
-        scenario_in->size++;
+    if (t0 > t1 || store == NULL) {
+        fputs("No readings in time window.\n", output);
+        return -1;
     }
 
-    //Return 1 if start line was not found.
-    if (!seen_start) {
-        return 1;
+    /* Size the result array from the store, then collect only window matches. */
+    int node_count = store_count(store);
+    if (node_count <= 0) {
+        fputs("No readings in time window.\n", output);
+        return -1;
     }
 
+    record_t **matches = calloc((size_t)node_count, sizeof *matches);
+    if (matches == NULL) {
+        return -1;
+    }
+
+    report_context_t context = {
+        .records = matches,
+        .capacity = (size_t)node_count,
+        .t0 = t0,
+        .t1 = t1
+    };
+    store_walk(store, collect_window_record, &context);
+
+    if (context.failed || context.count == 0) {
+        free(matches);
+        if (context.count == 0) {
+            fputs("No readings in time window.\n", output);
+        }
+        return -1;
+    }
+
+    /* Store order is state-first, so sort matches by time before printing. */
+    qsort(matches, context.count, sizeof *matches, compare_timestamp);
+
+    /* Format timestamps as UTC and print the fields required by the report. */
+    for (size_t i = 0; i < context.count; i++) {
+        record_t *record = matches[i];
+        const char *name = state_name(record->state);
+        struct tm *utc = gmtime(&record->reading.timestamp);
+        char timestamp[32];
+
+        if (name == NULL || utc == NULL ||
+            strftime(timestamp, sizeof timestamp, "%Y-%m-%d %H:%M:%S", utc) == 0 ||
+            fprintf(output, "%s state=%s temp=%.1f rh=%.1f\n",
+                    timestamp, name, record->reading.temp, record->reading.rh) < 0) {
+            free(matches);
+            return -1;
+        }
+    }
+
+    free(matches);
     return 0;
 }

@@ -1,4 +1,6 @@
 #pragma once
+#include <time.h>
+#include <stdint.h>
 
 typedef enum {GREEN, YELLOW, RED, WALK, FLASH_DONT_WALK, N_STATES} state_t;
 typedef enum {E_NONE, E_BUTTON, E_TIME, E_BOTH, N_EVENTS} event_t;
@@ -9,4 +11,4 @@ extern const transition_t crossing_table[N_STATES][N_EVENTS];
 
 state_t fsm_next(state_t curr, event_t event);
 
-event_t register_event(time_t first, time_t second, uint32_t pressed, state_t curr_state, uint32_t timeout);
+event_t register_event(time_t first, time_t second, uint32_t pressed, uint32_t timeout);

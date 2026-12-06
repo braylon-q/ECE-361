@@ -4,7 +4,7 @@
 
 const transition_t crossing_table[N_STATES][N_EVENTS] = {
     /*                  E_NONE              E_BUTTON           E_TIME          E_BOTH */
-    [GREEN]           = {{GREEN},           {YELLOW},          {GREEN},           {YELLOW},},
+    [GREEN]           = {{GREEN},           {GREEN},          {GREEN},           {YELLOW},},
     [YELLOW]          = {{YELLOW},          {YELLOW},          {RED},             {RED}},
     [RED]             = {{RED},             {RED},             {WALK},            {WALK}},
     [WALK]            = {{WALK},            {WALK},            {FLASH_DONT_WALK}, {FLASH_DONT_WALK}},
@@ -18,7 +18,7 @@ state_t fsm_next(state_t curr, event_t event) {
     return crossing_table[curr][event].next;
 }
 
-event_t register_event(time_t first, time_t second, uint32_t pressed, state_t curr_state, uint32_t timeout)
+event_t register_event(time_t first, time_t second, uint32_t pressed, uint32_t timeout)
 {   
     /*
     Parameters: time_t for first tick, time_t for second tick, and uint32_t
@@ -30,7 +30,7 @@ event_t register_event(time_t first, time_t second, uint32_t pressed, state_t cu
     If button pressed and time requirements not met, return E_BUTTON. If button not pressed 
     and time requirements met, return E_TIME. If button not pressed and time requirements not met, return E_NONE.
     */
-    int time_delta = second - first;
+    uint32_t time_delta = second - first;
 
     if (pressed != 0 && time_delta >= timeout) {
         return E_BOTH;

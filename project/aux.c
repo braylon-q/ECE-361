@@ -12,7 +12,7 @@ struct ht {
     struct node **buckets;
 }; //ht_t
 
-ht_t *createTable(void) {
+ht_t *aux_createTable(void) {
     /*
     Returns a pointer to a structure ht_t. NULL if no space available.
     Table allocated on the heap.

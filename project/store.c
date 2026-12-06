@@ -57,6 +57,8 @@ int store_insert(store_t *store, record_t *record)
     , lesser ones go left. If timestamp is equal, something has gone wrong. Keep store the same
     and return -1. If store is NULL, return -1. If record is NULL, return -1.
     */
+    int rtn_code = 0; //initialize return code to 0
+
     if (store == NULL || record == NULL)
         return -1; //invalid inputs
     
@@ -76,7 +78,7 @@ int store_insert(store_t *store, record_t *record)
                 return -1; //calloc failed
             }
         }
-        store_insert(store->right, record); //walk right
+        rtn_code = store_insert(store->right, record); //walk right
     }
     else if (record->state < store->key->state) {
         //walk left
@@ -90,7 +92,7 @@ int store_insert(store_t *store, record_t *record)
                 return -1; //calloc failed
             }
         }
-        store_insert(store->left, record); //walk left
+        rtn_code = store_insert(store->left, record); //walk left
     }
    //states are equal, sort by timestamp
     else if (record->reading.timestamp > store->key->reading.timestamp) {
@@ -105,7 +107,7 @@ int store_insert(store_t *store, record_t *record)
                 return -1; //calloc failed
             }
         }
-        store_insert(store->right, record); //walk right
+        rtn_code = store_insert(store->right, record); //walk right
     }
     else if (record->reading.timestamp < store->key->reading.timestamp) {
         //walk left
@@ -119,11 +121,13 @@ int store_insert(store_t *store, record_t *record)
                 return -1; //calloc failed
             }
         }
-        store_insert(store->left, record); //walk left
+        rtn_code = store_insert(store->left, record); //walk left
     }
     else { //timestamps are equal, something has gone wrong. Keep tree the same and return -1.
         return -1;
     }
+
+    return rtn_code; //return 0 if successful, -1 if failed
 }
 
 

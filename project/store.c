@@ -9,8 +9,6 @@ struct store {
 }; //store_t
 
 typedef void (*walk_cb)(record_t *record, void *user_data); 
-//FIXME: Callback functions will need to be declared in the .h file so main can make use of them
-//This will need to be done in the future.
 
 store_t *store_create(void)
 {
@@ -45,7 +43,7 @@ void store_destroy(store_t *store)
     free(store); //free current node after data (record_t key) has been freed
 }
 
-int store_insert(store_t *store, record_t *record)
+int store_insert(store_t *store, record_t *record) //FIXME: is record_t or record_t* safer?
 {
     /*
     Parameters: pointer to store_t object, pointer to record_t object to insert
@@ -66,7 +64,9 @@ int store_insert(store_t *store, record_t *record)
         store->key = record; //insert record at base node
         return 0;
     }
-    else if (record->state > store->key->state) {
+    traverse_t direction = record_compare(record, store->key);
+
+    if (direction == RIGHT) {
         //walk right
         if (store->right == NULL) {
             store->right = store_create(); //create new node at right child
@@ -80,36 +80,7 @@ int store_insert(store_t *store, record_t *record)
         }
         rtn_code = store_insert(store->right, record); //walk right
     }
-    else if (record->state < store->key->state) {
-        //walk left
-        if (store->left == NULL) {
-            store->left = store_create(); //create new node at left child
-            if (store->left != NULL) {
-                store->left->key = record; //insert record at left child
-                return 0;
-            }
-            else {
-                return -1; //calloc failed
-            }
-        }
-        rtn_code = store_insert(store->left, record); //walk left
-    }
-   //states are equal, sort by timestamp
-    else if (record->reading.timestamp > store->key->reading.timestamp) {
-        //walk right
-        if (store->right == NULL) {
-            store->right = store_create(); //create new node at right child
-            if (store->right != NULL) {
-                store->right->key = record; //insert record at right child
-                return 0;
-            }
-            else {
-                return -1; //calloc failed
-            }
-        }
-        rtn_code = store_insert(store->right, record); //walk right
-    }
-    else if (record->reading.timestamp < store->key->reading.timestamp) {
+    else if (direction == LEFT) {
         //walk left
         if (store->left == NULL) {
             store->left = store_create(); //create new node at left child
@@ -189,7 +160,7 @@ int store_count(store_t *store)
 
     Count nodes in store_t recursively using post-order traversal (left->right->root).
     */
-    if (store == NULL) 
+    if (store == NULL || store->key == NULL) 
         return 0; //store is NULL, return 0
 
     return 1 + store_count(store->left) + store_count(store->right); //count current node + left + right
@@ -223,4 +194,26 @@ int store_height(store_t *store)
         rightHeight = store_height(store->right); //get height of right subtree
 
     return (leftHeight > rightHeight ? leftHeight : rightHeight) + 1; //return greater height plus 1 for current node
+}
+
+traverse_t record_compare(record_t *rec1, record_t *rec2)
+{
+    /*
+    Parameters: record_t * to first record and second record. 
+    Returns: Enumerated values for traversing BST, i.e. LEFT, RIGHT, ERROR.
+
+    Remove comparisons from store_insert into this separate function record_compare().
+    */
+    if (rec1 == NULL || rec2 == NULL)
+        return ERROR;
+    else if (rec1->state > rec2->state)
+        return RIGHT;
+    else if (rec1->state < rec2->state)
+        return LEFT;
+    else if (rec1->reading.timestamp > rec2->reading.timestamp)
+        return RIGHT;
+    else if (rec1->reading.timestamp < rec2->reading.timestamp)
+        return LEFT;
+    
+    return ERROR; //timestamps and state are equal
 }

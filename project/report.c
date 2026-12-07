@@ -72,6 +72,25 @@ static const char *state_name(int state)
     }
 }
 
+/*
+ * Parameters: Unix timestamp, output buffer, and its capacity.
+ * Returns: 0 on success, or -1 if conversion/formatting fails.
+ * Behavior: formats the timestamp as UTC using YYYY-MM-DD HH:MM:SS.
+ */
+int report_format_time(time_t timestamp, char *buffer, size_t buffer_size)
+{
+    if (buffer == NULL || buffer_size == 0) {
+        return -1;
+    }
+
+    struct tm *utc = gmtime(&timestamp);
+    if (utc == NULL || strftime(buffer, buffer_size, "%Y-%m-%d %H:%M:%S", utc) == 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
 int report_window(time_t t0, time_t t1, store_t *store, FILE *output)
 {
     /*
@@ -94,14 +113,14 @@ int report_window(time_t t0, time_t t1, store_t *store, FILE *output)
     }
 
     if (t0 > t1 || store == NULL) {
-        fputs("No readings in time window.\n", output);
+        fputs("Invalid time window.\n", output);
         return -1;
     }
 
     /* Size the result array from the store, then collect only window matches. */
     int node_count = store_count(store);
     if (node_count <= 0) {
-        fputs("No readings in time window.\n", output);
+        fputs("No nodes to read from.\n", output);
         return -1;
     }
 
@@ -123,7 +142,7 @@ int report_window(time_t t0, time_t t1, store_t *store, FILE *output)
         if (context.count == 0) {
             fputs("No readings in time window.\n", output);
         }
-        return -1;
+        return -1; 
     }
 
     /* Store order is state-first, so sort matches by time before printing. */
@@ -133,11 +152,10 @@ int report_window(time_t t0, time_t t1, store_t *store, FILE *output)
     for (size_t i = 0; i < context.count; i++) {
         record_t *record = matches[i];
         const char *name = state_name(record->state);
-        struct tm *utc = gmtime(&record->reading.timestamp);
         char timestamp[32];
 
-        if (name == NULL || utc == NULL ||
-            strftime(timestamp, sizeof timestamp, "%Y-%m-%d %H:%M:%S", utc) == 0 ||
+        if (name == NULL ||
+            report_format_time(record->reading.timestamp, timestamp, sizeof timestamp) != 0 ||
             fprintf(output, "%s state=%s temp=%.1f rh=%.1f\n",
                     timestamp, name, record->reading.temp, record->reading.rh) < 0) {
             free(matches);

@@ -18,6 +18,25 @@ static int passes = 0;
     } \
 } while(0)
 
+static int insert_record(store_t *store, time_t timestamp, int state, float temp, float rh)
+{
+    record_t *record = malloc(sizeof *record);
+    if (record == NULL)
+        return -1;
+
+    record->reading.timestamp = timestamp;
+    record->reading.temp = temp;
+    record->reading.rh = rh;
+    record->state = state;
+    record->status = 0;
+
+    if (store_insert(store, record) != 0) {
+        free(record);
+        return -1;
+    }
+    return 0;
+}
+
 static void order_check(record_t *record, void *user_data) {
     /*
     Returns: original user_data value if store_walk visits nodes in-order, -1 if not (through user_data).
@@ -41,8 +60,7 @@ int main(void) {
     store_t *store = store_create();
     CHECK(store != NULL);
     printf("Insert into empty tree\n");
-    CHECK(store_insert(store, &(record_t){.reading={.timestamp=1,.temp=20.0f,.rh=50.0f}, 
-    .state=0, .status=0}) == 0);
+    CHECK(insert_record(store, 1, 0, 20.0f, 50.0f) == 0);
 
     printf("Find existing record\n_");
     record_t *good = store_find(store, 1, 0);
@@ -56,17 +74,18 @@ int main(void) {
     printf("Height after 1 insert\n");
     CHECK(store_height(store) == 1);
 
-    store_insert(store, &(record_t){.reading={.timestamp=2,.temp=21.0f,.rh=51.0f}, 
-        .state=1, .status=0});
+    CHECK(insert_record(store, 2, 1, 21.0f, 51.0f) == 0);
     printf("Count after 2 inserts\n");
     CHECK(store_count(store) == 2);
     printf("Height after 2 inserts\n");
     CHECK(store_height(store) == 2);
 
+    int inserts_ok = 1;
     for (int i = 2; i < 100; i++) {
-        store_insert(store, &(record_t){.reading={.timestamp=i+1,.temp=20.0f+i,.rh=50.0f+i}, 
-            .state=i%5, .status=0});
+        if (insert_record(store, i + 1, i % 5, 20.0f + i, 50.0f + i) != 0)
+            inserts_ok = 0;
     }
+    CHECK(inserts_ok);
     printf("Count after 100 inserts\n");
     CHECK(store_count(store) == 100);
     printf("Height after 100 inserts\n");
@@ -83,6 +102,6 @@ int main(void) {
     store_destroy(new_store);
     CHECK(0 == 0); //dummy check to make sure store_destroy executed 
 
-    printf("\n\ntest_store complete: %d total, %d passed, %d failed\n", passes+fails, passes, fails);
+    printf("\ntest_store complete: %d total, %d passed, %d failed\n\n", passes+fails, passes, fails);
     return 0;
 }

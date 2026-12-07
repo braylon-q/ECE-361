@@ -2,6 +2,6 @@ start 1791273600 # 2026-10-06 08:00:00 UTC
 # Normal operation: press at tick 30, then allow the full crossing cycle to finish.
 # tick temp  rh  switches
 0     12.0  70  0x0
-30    12.0  70  0x1 # BUTTON pressed after 30 ticks of GREEN
-31    12.0  70  0x0 # BUTTON released
-60    12.0  70  0x0 # cycle has returned to GREEN
+30    13.0  70  0x1 # BUTTON pressed after 30 ticks of GREEN
+31    12.0  60  0x0 # BUTTON released
+60    12.86  70  0x0 # cycle has returned to GREEN

@@ -1,9 +1,11 @@
-#include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include "aux.h"
 
 struct node {
-    int key; size_t count;
+    int key;
+    size_t count;
+    size_t ticks;
     struct node *next;
 };
 
@@ -36,7 +38,7 @@ int aux_addState(ht_t *t, int state)
     Parameters: A pointer to hash table t, integer state.
     Returns: 0 on success, -1 on failure.
 
-    Hash function: state %nbuckets (TEMPORARY). If the state already exists, increment its count.
+    Hash function: state %nbuckets (KEPT, see SPEC.md). If the state already exists, increment its count.
     for a new state, create a new node at head of linked list for appropriate bucket, set count
     to 1 and next to NULL. Upon a failure, restore previous state of hash table.
     */
@@ -46,12 +48,13 @@ int aux_addState(ht_t *t, int state)
     size_t unsigned_state = state < 0
         ? (size_t)-(state + 1) + 1
         : (size_t)state; //handle negative keys. convert to unsigned.
-    //FIXME: CHANGE THIS HASH FUNCTION
     size_t index = unsigned_state % t->nbuckets; // Calculate bucket index using hash function
     struct node *current = t->buckets[index]; // Get the head of the linked list at the bucket
 
     while (current != NULL) {
         if (current->key == state) { // If key already exists, increment count
+            if (current->count == SIZE_MAX)
+                return -1;
             current->count++;
             return 0; // Success
         }
@@ -65,9 +68,32 @@ int aux_addState(ht_t *t, int state)
 
     new_node->key = state; // Set key as current state
     new_node->count = 1; // Initialize count to 1
+    new_node->ticks = 0; // No duration has been accumulated yet
     new_node->next = t->buckets[index]; //Point new node's next to current head of linked list (NULL if empty)
     t->buckets[index] = new_node; // Inset new node as head of linked list.
     return 0; // Success
+}
+
+int aux_addStateTicks(ht_t *t, int state, size_t ticks)
+{
+    if (t == NULL || t->buckets == NULL || t->nbuckets == 0)
+        return -1;
+
+    size_t unsigned_state = state < 0
+        ? (size_t)-(state + 1) + 1
+        : (size_t)state;
+    size_t index = unsigned_state % t->nbuckets;
+
+    for (struct node *current = t->buckets[index]; current != NULL; current = current->next) {
+        if (current->key == state) {
+            if (SIZE_MAX - current->ticks < ticks)
+                return -1;
+            current->ticks += ticks;
+            return 0;
+        }
+    }
+
+    return -1;
 }
 
 int aux_findState(ht_t *t, int state)
@@ -111,6 +137,17 @@ int aux_size(ht_t *t)
             size++;
     }
     return size;
+}
+
+void aux_visit(ht_t *t, aux_visit_cb callback, void *user_data)
+{
+    if (t == NULL || t->buckets == NULL || callback == NULL)
+        return;
+
+    for (size_t i = 0; i < t->nbuckets; i++) {
+        for (struct node *current = t->buckets[i]; current != NULL; current = current->next)
+            callback(current->key, current->count, current->ticks, user_data);
+    }
 }
 
 void aux_destroyHt(ht_t *t)

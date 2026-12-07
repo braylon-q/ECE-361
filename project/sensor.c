@@ -1,10 +1,11 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <math.h>
 #include "sensor.h"
 
 
-int sensor_read(uint32_t *base, float *temp_c, float *rh_pct)
+int sensor_read(uint32_t *base, reading_t* fill)
 {
     /*
     Reads TEMP_REG and HUMID_REG from the IOM361 device and converts the values to
@@ -21,7 +22,7 @@ int sensor_read(uint32_t *base, float *temp_c, float *rh_pct)
     */
 
     //Input error handling: check if base, temp_c, or rh_pct are NULL
-    if (base == NULL || temp_c == NULL || rh_pct == NULL) {
+    if (base == NULL || fill == NULL) {
         return -1; // Return -1 for failure
     }
 
@@ -29,12 +30,12 @@ int sensor_read(uint32_t *base, float *temp_c, float *rh_pct)
     uint32_t sensor_rh_raw = *(base + 0x10 / sizeof(uint32_t)); //raw humidity at index 4
 
     // Convert raw values to Celsius and relative humidity percent
-    *temp_c = ((float)sensor_temp_raw / 1048576.0f) * 200.0f - 50.0f; // 2**20 = 1048576
-    *rh_pct = ((float)sensor_rh_raw / 1048576.0f) * 100.0f; // 2**20 = 1048576
+    fill->temp = ((float)sensor_temp_raw / 1048576.0f) * 200.0f - 50.0f; // 2**20 = 1048576
+    fill->rh = ((float)sensor_rh_raw / 1048576.0f) * 100.0f; // 2**20 = 1048576
 
-    //round to one decimal place for both values.
-    *temp_c = ((int)(*temp_c * 10 + 0.5f)) / 10.0f; //round to one decimal place
-    *rh_pct = ((int)(*rh_pct * 10 + 0.5f)) / 10.0f; //round to one decimal place
+    //round to one decimal place for both values. Fixed for negative values
+    fill->temp = roundf(fill->temp * 10.0f) / 10.0f; //round to one decimal place
+    fill->rh = roundf(fill->rh * 10.0f) / 10.0f; //round to one decimal place
 
     return 0; // Return 0 for success
 }

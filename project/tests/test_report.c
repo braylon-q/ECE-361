@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include "report.h"
 #include "store.h"
 #include "sensor.h"
@@ -17,6 +18,25 @@ static int passes = 0;
     } \
 } while(0)
 
+static int insert_record(store_t *store, time_t timestamp, int state, float temp, float rh)
+{
+    record_t *record = malloc(sizeof *record);
+    if (record == NULL)
+        return -1;
+
+    record->reading.timestamp = timestamp;
+    record->reading.temp = temp;
+    record->reading.rh = rh;
+    record->state = state;
+    record->status = 0;
+
+    if (store_insert(store, record) != 0) {
+        free(record);
+        return -1;
+    }
+    return 0;
+}
+
 int main(void) {
     /*
     Tests: an empty window; t0 after t1; a reading exactly at t0 and one exactly at t1; 
@@ -27,10 +47,12 @@ int main(void) {
     CHECK(store != NULL);
 
     printf("Empty window\n");
+    int inserts_ok = 1;
     for (int i = 0; i < 100; i++) {
-        store_insert(store, &(record_t){.reading={.timestamp=i+1,.temp=20.0f+i,.rh=50.0f+i}, 
-            .state=i%5, .status=0});
+        if (insert_record(store, i + 1, i % 5, 20.0f + i, 50.0f + i) != 0)
+            inserts_ok = 0;
     }
+    CHECK(inserts_ok);
     CHECK(report_window(500, 510, store, stdout) == -1);
 
     printf("t0 after t1\n");
@@ -42,7 +64,8 @@ int main(void) {
     printf("A window before the first reading\n");
     CHECK(report_window(0, 0, store, stdout) == -1);
 
-    printf("\n\ntest_store complete: %d total, %d passed, %d failed\n", passes+fails, passes, fails);
+    store_destroy(store);
+    printf("\ntest_report complete: %d total, %d passed, %d failed\n\n", passes+fails, passes, fails);
     return 0;
 
 }

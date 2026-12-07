@@ -12,15 +12,13 @@
 #include "sensor.h"
 #include "store.h"
 #include "iom361_r4.h"
+#include "packup.h"
 
-static uint32_t get_field(uint32_t word, int pos, int width);
-static uint32_t set_field(uint32_t word, int pos, int width, uint32_t value);
 static uint32_t panel_pressed(uint32_t now, uint32_t before);
 static uint32_t timing_handler(float temp, state_t state);
 static uint32_t state_leds(state_t state, uint32_t phase_tick);
 static const char *state_name(state_t state);
 static void state_color(state_t state, uint8_t *red, uint8_t *green, uint8_t *blue);
-static uint32_t pack_status(state_t state, uint32_t leds, int crossing_requested);
 static int scenario_load(FILE *input, scenario_t *scenario, time_t *start_time);
 static int parse_time_arg(const char *text, time_t *value);
 
@@ -99,7 +97,6 @@ int main(int argc, char **argv)
     uint32_t next_scenario_row = 0;
     uint32_t last_tick = (uint32_t)scenario.readings[scenario.size - 1].timestamp;
     int request_pending = 0;
-    int crossing_requested = 0;
 
     if (aux_addState(state_totals, state) != 0) {
         fprintf(stderr, "Failed to update state-entry table\n");
@@ -117,10 +114,9 @@ int main(int argc, char **argv)
         }
 
         /* Read the current sensor and switch registers after applying any input row. */
-        time_t now = start_time + (time_t)tick;
-        float temp = 0.0f;
-        float rh = 0.0f;
-        if (sensor_read(base, &temp, &rh) != 0) {
+        reading_t initial;
+        initial.timestamp = start_time + (time_t)tick;
+        if (sensor_read(base, &initial) != 0) {
             fprintf(stderr, "Sensor read failed at tick %" PRIu64 "\n", tick);
             goto cleanup;
         }
@@ -135,31 +131,33 @@ int main(int argc, char **argv)
         uint32_t pressed = panel_pressed(switches, previous_switches) & 0x1u;
         if (state == GREEN && pressed != 0) {
             request_pending = 1;
-            crossing_requested = 1;
         }
 
         uint32_t event_button = state == GREEN && request_pending ? 1u : 0u;
-        event_t event = register_event(state_started, now, event_button, phase_timeout);
-        state_t next_state = fsm_next(state, event);
+        event_t event = register_event(state_started, initial.timestamp, event_button, phase_timeout);
+        state_t next_state = fsm_nextState(state, event);
+        action_t next_action = fsm_nextAction(state, event);
 
-        if (next_state != state) {
-            state_t previous_state = state;
-            state = next_state;
-            state_started = now;
-            phase_timeout = timing_handler(temp, state);
-
-            if (previous_state == GREEN) {
+        switch (next_action) {
+            case A_ENTER_CLEAR:
                 request_pending = 0;
-                crossing_requested = 0;
-            }
-            if (aux_addState(state_totals, state) != 0) {
-                fprintf(stderr, "Failed to update state-entry table\n");
-                goto cleanup;
-            }
+                //fall through
+            case A_ENTER:
+                //state_t previous_state = state;
+                state = next_state;
+                state_started = initial.timestamp;
+                phase_timeout = timing_handler(initial.temp, state);
+                if (aux_addState(state_totals, state) != 0) {
+                    fprintf(stderr, "Failed to update state-entry table\n");
+                    goto cleanup;
+                }
+                break;
+            case A_NONE:
+                break;
         }
 
         /* Update state outputs, then pack the same signal values into the status word. */
-        uint32_t phase_tick = (uint32_t)(now - state_started);
+        uint32_t phase_tick = (uint32_t)(initial.timestamp - state_started);
         uint32_t leds = state_leds(state, phase_tick);
         iom361_writeReg(base, LEDS_REG, leds, &rc);
         if (rc != 0) {
@@ -178,15 +176,15 @@ int main(int argc, char **argv)
         }
 
         /* Store each post-transition reading under its state and absolute timestamp. */
-        uint32_t status = pack_status(state, leds, crossing_requested);
+        uint32_t status = pack_status(state, leds, request_pending);
         record_t *record = malloc(sizeof *record);
         if (record == NULL) {
             fprintf(stderr, "Failed to allocate reading record\n");
             goto cleanup;
         }
-        record->reading.timestamp = now;
-        record->reading.temp = temp;
-        record->reading.rh = rh;
+        record->reading.timestamp = initial.timestamp;
+        record->reading.temp = initial.temp;
+        record->reading.rh = initial.rh;
         record->state = state;
         record->status = status;
 
@@ -195,20 +193,23 @@ int main(int argc, char **argv)
             fprintf(stderr, "Failed to store reading at tick %" PRIu64 "\n", tick);
             goto cleanup;
         }
+        if (aux_addStateTicks(state_totals, state, 1) != 0) {
+            fprintf(stderr, "Failed to update state-time table\n");
+            goto cleanup;
+        }
 
         /* Report mode suppresses traces so stdout contains only report rows. */
         if (!report_mode) {
-            struct tm *utc = gmtime(&now);
             char timestamp[32];
             const char *name = state_name((state_t)get_field(status, 0, 3));
-            if (utc == NULL || name == NULL ||
-                strftime(timestamp, sizeof timestamp, "%Y-%m-%d %H:%M:%S", utc) == 0) {
+            if (name == NULL ||
+                report_format_time(initial.timestamp, timestamp, sizeof timestamp) != 0) {
                 fprintf(stderr, "Failed to format trace timestamp\n");
                 goto cleanup;
             }
             if (printf("%s state=%s temp=%.1f rh=%.1f switches=0x%x "
-                       "pressed=0x%x leds=0x%x status=0x%08x\n",
-                       timestamp, name, temp, rh, switches, pressed, leds, status) < 0) {
+                       "pressed=0x%x leds=0x%x status=0x%x\n",
+                       timestamp, name, initial.temp, initial.rh, switches, pressed, leds, status) < 0) {
                 fprintf(stderr, "Failed to write trace output\n");
                 goto cleanup;
             }
@@ -236,36 +237,6 @@ cleanup:
     return exit_code;
 }
 
-/*
- * Parameters: a 32-bit word and the bit position and width of a field.
- * Returns: the field shifted down to bit 0, or 0 for an invalid range.
- * Behavior: extracts the requested bit field without changing the source word.
- */
-static uint32_t get_field(uint32_t word, int pos, int width)
-{
-    if (pos < 0 || width <= 0 || pos >= 32 || width > 32 - pos) {
-        return 0;
-    }
-
-    uint32_t mask = width == 32 ? UINT32_MAX : (1u << width) - 1u;
-    return (word >> pos) & mask;
-}
-
-/*
- * Parameters: a word, field position and width, and the replacement value.
- * Returns: the word with that field replaced, or the original word if invalid.
- * Behavior: masks the value to the field width and preserves all other bits.
- */
-static uint32_t set_field(uint32_t word, int pos, int width, uint32_t value)
-{
-    if (pos < 0 || width <= 0 || pos >= 32 || width > 32 - pos) {
-        return word;
-    }
-
-    uint32_t field_mask = width == 32 ? UINT32_MAX : (1u << width) - 1u;
-    uint32_t mask = field_mask << pos;
-    return (word & ~mask) | ((value & field_mask) << pos);
-}
 
 /*
  * Parameters: current and previous switch-register values.
@@ -284,7 +255,9 @@ static uint32_t panel_pressed(uint32_t now, uint32_t before)
  */
 static uint32_t timing_handler(float temp, state_t state)
 {
-    int icy = temp <= 3.0f;
+    //48 added for a "temp too hot." Sensor reading likely inaccurate for real-world, so 
+    //use more conservative timing values.
+    int icy = temp <= 3.0f || temp >= 48.0; 
 
     switch (state) {
         case GREEN: return 30;
@@ -364,23 +337,6 @@ static void state_color(state_t state, uint8_t *red, uint8_t *green, uint8_t *bl
             *red = 0; *green = 0; *blue = 0;
             break;
     }
-}
-
-/*
- * Parameters: current state, LED mask, and whether a crossing is requested.
- * Returns: status word with the specified state, signal, and request fields set.
- * Behavior: packs only bits 0 through 7, leaving all unused bits clear.
- */
-static uint32_t pack_status(state_t state, uint32_t leds, int crossing_requested)
-{
-    uint32_t status = 0;
-    status = set_field(status, 0, 3, (uint32_t)state);
-    status = set_field(status, 3, 1, get_field(leds, 0, 1));
-    status = set_field(status, 4, 1, get_field(leds, 1, 1));
-    status = set_field(status, 5, 1, get_field(leds, 2, 1));
-    status = set_field(status, 6, 1, get_field(leds, 3, 1));
-    status = set_field(status, 7, 1, crossing_requested ? 1u : 0u);
-    return status;
 }
 
 /*

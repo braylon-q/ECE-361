@@ -3,19 +3,26 @@
 #include "fsm.h"
 
 const transition_t crossing_table[N_STATES][N_EVENTS] = {
-    /*                  E_NONE              E_BUTTON           E_TIME          E_BOTH */
-    [GREEN]           = {{GREEN},           {GREEN},          {GREEN},           {YELLOW},},
-    [YELLOW]          = {{YELLOW},          {YELLOW},          {RED},             {RED}},
-    [RED]             = {{RED},             {RED},             {WALK},            {WALK}},
-    [WALK]            = {{WALK},            {WALK},            {FLASH_DONT_WALK}, {FLASH_DONT_WALK}},
-    [FLASH_DONT_WALK] = {{FLASH_DONT_WALK}, {FLASH_DONT_WALK}, {GREEN},           {GREEN}}
+    /*                  E_NONE                     E_BUTTON                   E_TIME                          E_BOTH */
+    [GREEN]           = {{GREEN, A_NONE},          {GREEN, A_NONE},           {GREEN, A_NONE},                {YELLOW, A_ENTER_CLEAR}},
+    [YELLOW]          = {{YELLOW, A_NONE},         {YELLOW, A_NONE},          {RED, A_ENTER},                 {RED, A_ENTER}},
+    [RED]             = {{RED, A_NONE},            {RED, A_NONE},             {WALK, A_ENTER},                {WALK, A_ENTER}},
+    [WALK]            = {{WALK, A_NONE},           {WALK, A_NONE},            {FLASH_DONT_WALK, A_ENTER},     {FLASH_DONT_WALK, A_ENTER}},
+    [FLASH_DONT_WALK] = {{FLASH_DONT_WALK, A_NONE},{FLASH_DONT_WALK, A_NONE}, {GREEN, A_ENTER},               {GREEN, A_ENTER}}
 };
 
-state_t fsm_next(state_t curr, event_t event) {
+state_t fsm_nextState(state_t curr, event_t event) {
     /*
     Return the next state based on the current state and event.
     */
     return crossing_table[curr][event].next;
+}
+
+action_t fsm_nextAction(state_t curr, event_t event) {
+    /*
+    Returns next action based on current state and event.
+    */
+    return crossing_table[curr][event].action;
 }
 
 event_t register_event(time_t first, time_t second, uint32_t pressed, uint32_t timeout)
